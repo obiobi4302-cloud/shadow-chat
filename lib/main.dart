@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'package:cryptography/cryptography.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -128,6 +131,18 @@ class _PickNameState extends State<PickName> {
       );
 }
 
+final x25519 = X25519();
+
+Future<SimpleKeyPair> myKeys() async {
+  const store = FlutterSecureStorage();
+  final id = 'sk_${FirebaseAuth.instance.currentUser!.uid}';
+  final saved = await store.read(key: id);
+  if (saved != null) return x25519.newKeyPairFromSeed(base64Decode(saved));
+  final pair = await x25519.newKeyPair();
+  await store.write(key: id, value: base64Encode(await pair.extractPrivateKeyBytes()));
+  return pair;
+}
+
 class Home extends StatefulWidget {
   const Home(this.name, {super.key});
   final String name;
@@ -137,15 +152,44 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   String result = '';
+  late final chats = FirebaseFirestore.instance
+      .collection('chats')
+      .where('members', arrayContains: widget.name)
+      .snapshots();
+
+  @override
+  void initState() {
+    super.initState();
+    publishKey();
+  }
+
+  Future<void> publishKey() async {
+    try {
+      final pub = await (await myKeys()).extractPublicKey();
+      await FirebaseFirestore.instance.doc('keys/${widget.name}').set({
+        'uid': FirebaseAuth.instance.currentUser!.uid,
+        'key': base64Encode(pub.bytes),
+      });
+    } catch (e) {
+      if (mounted) say(context, 'Key toiri hoyni: $e');
+    }
+  }
+
+  void open(String other) => Navigator.push(context,
+      MaterialPageRoute(builder: (_) => ChatPage(widget.name, other)));
 
   Future<void> search(String q) async {
-    final name = q.trim().toLowerCase();
+    final name = q.trim().toLowerCase().replaceAll('@', '');
     if (name.isEmpty || name.contains('/')) return;
+    if (name == widget.name) {
+      say(context, 'Eta apnar nijer name');
+      return;
+    }
     try {
       final doc = await FirebaseFirestore.instance.doc('usernames/$name').get();
-      if (mounted) {
-        setState(() => result = doc.exists ? '@$name paoa geche' : 'Kauke paoa jayni');
-      }
+      if (!mounted) return;
+      setState(() => result = doc.exists ? '' : 'Kauke paoa jayni');
+      if (doc.exists) open(name);
     } on FirebaseException {
       if (mounted) say(context, 'Khuja jayni, net dekhun');
     }
@@ -158,14 +202,154 @@ class _HomeState extends State<Home> {
               onPressed: FirebaseAuth.instance.signOut,
               icon: const Icon(Icons.logout)),
         ]),
-        body: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(children: [
-            TextField(
+        body: Column(children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
                 onSubmitted: search,
                 decoration: const InputDecoration(labelText: 'Username khujun')),
-            const SizedBox(height: 16),
-            Text(result),
+          ),
+          Text(result),
+          Expanded(
+            child: StreamBuilder(
+              stream: chats,
+              builder: (_, snap) => ListView(children: [
+                for (final d in snap.data?.docs ?? [])
+                  for (final m in List<String>.from(d['members']))
+                    if (m != widget.name)
+                      ListTile(
+                          leading: const Icon(Icons.lock),
+                          title: Text('@$m'),
+                          onTap: () => open(m)),
+              ]),
+            ),
+          ),
+        ]),
+      );
+}
+
+class ChatPage extends StatefulWidget {
+  const ChatPage(this.me, this.other, {super.key});
+  final String me, other;
+  @override
+  State<ChatPage> createState() => _ChatPageState();
+}
+
+class _ChatPageState extends State<ChatPage> {
+  final input = TextEditingController();
+  final aes = AesGcm.with256bits();
+  final opened = <String, Future<String>>{};
+  SecretKey? secret;
+
+  late final members = [widget.me, widget.other]..sort();
+  late final chatId = members.join('.');
+  late final chat = FirebaseFirestore.instance.doc('chats/$chatId');
+  late final messages =
+      chat.collection('messages').orderBy('at', descending: true).snapshots();
+
+  @override
+  void initState() {
+    super.initState();
+    prepare();
+  }
+
+  Future<void> prepare() async {
+    try {
+      final doc = await FirebaseFirestore.instance.doc('keys/${widget.other}').get();
+      if (!doc.exists) {
+        if (mounted) say(context, 'Onno user ke notun app e ekbar login korte hobe');
+        return;
+      }
+      final shared = await x25519.sharedSecretKey(
+        keyPair: await myKeys(),
+        remotePublicKey: SimplePublicKey(base64Decode(doc['key']), type: KeyPairType.x25519),
+      );
+      final key = await Hkdf(hmac: Hmac.sha256(), outputLength: 32)
+          .deriveKey(secretKey: shared, info: utf8.encode(chatId), nonce: const []);
+      if (mounted) setState(() => secret = key);
+    } catch (e) {
+      if (mounted) say(context, 'Chat khola jayni: $e');
+    }
+  }
+
+  Future<String> decrypt(String data, String from) async {
+    try {
+      final box = SecretBox.fromConcatenation(base64Decode(data),
+          nonceLength: 12, macLength: 16);
+      final clear = await aes.decrypt(box, secretKey: secret!, aad: utf8.encode(from));
+      return utf8.decode(clear);
+    } catch (_) {
+      return 'Ei message pora jacche na';
+    }
+  }
+
+  Future<void> send() async {
+    final text = input.text.trim();
+    if (text.isEmpty || secret == null) return;
+    input.clear();
+    try {
+      final box = await aes.encrypt(utf8.encode(text),
+          secretKey: secret!, aad: utf8.encode(widget.me));
+      final batch = FirebaseFirestore.instance.batch();
+      batch.set(chat, {'members': members});
+      batch.set(chat.collection('messages').doc(), {
+        'from': widget.me,
+        'data': base64Encode(box.concatenation()),
+        'at': FieldValue.serverTimestamp(),
+      });
+      await batch.commit();
+    } catch (e) {
+      if (mounted) say(context, 'Message jayni: $e');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text('@${widget.other}')),
+        body: SafeArea(
+          child: Column(children: [
+            Expanded(
+              child: secret == null
+                  ? const Center(child: Text('Opekkha korun...'))
+                  : StreamBuilder(
+                      stream: messages,
+                      builder: (_, snap) {
+                        final docs = snap.data?.docs ?? [];
+                        return ListView.builder(
+                          reverse: true,
+                          itemCount: docs.length,
+                          itemBuilder: (_, i) {
+                            final d = docs[i];
+                            final mine = d['from'] == widget.me;
+                            return Align(
+                              alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                              child: Card(
+                                color: mine ? const Color(0xFFE5DBFF) : null,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: FutureBuilder<String>(
+                                    future: opened.putIfAbsent(
+                                        d.id, () => decrypt(d['data'], d['from'])),
+                                    builder: (_, t) => Text(t.data ?? '...'),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(children: [
+                Expanded(
+                    child: TextField(
+                        controller: input,
+                        decoration: const InputDecoration(hintText: 'Message likhun'))),
+                IconButton(onPressed: send, icon: const Icon(Icons.send)),
+              ]),
+            ),
           ]),
         ),
       );
