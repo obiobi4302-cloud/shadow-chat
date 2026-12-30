@@ -10,7 +10,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: {channel: stable}
       - run: flutter create . --platforms android --org com.shadowchat --project-name shadow_chat
-      - run: flutter pub add firebase_core firebase_auth cloud_firestore cryptography flutter_secure_storage
+      - run: flutter pub add firebase_core firebase_auth cloud_firestore cryptography flutter_secure_storage image_picker
+      - run: sed -i 's/android:label="[^"]*"/android:label="ShadowChat"/' android/app/src/main/AndroidManifest.xml
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
