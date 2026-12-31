@@ -12,6 +12,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'call.dart';
 import 'photo.dart';
+import 'update.dart';
 
 const voiceTag = '\u0001voice:';
 final player = AudioPlayer();
