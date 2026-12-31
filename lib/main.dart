@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'call.dart';
 
 const voiceTag = '\u0001voice:';
 final player = AudioPlayer();
@@ -193,13 +194,24 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   String result = '';
-  StreamSubscription? sub;
+  StreamSubscription? sub, calls;
+  bool inCall = false;
   List<String> people = [];
 
   @override
   void initState() {
     super.initState();
     publishKey();
+    final callDoc = FirebaseFirestore.instance.doc('calls/${widget.name}');
+    calls = callDoc.snapshots(includeMetadataChanges: true).listen((s) async {
+      final data = s.data();
+      if (data == null || inCall || s.metadata.isFromCache || !mounted) return;
+      inCall = true;
+      await Navigator.push(context, MaterialPageRoute(
+          builder: (_) => CallPage(data['from'],
+              video: data['video'], offer: data['offer'], doc: callDoc)));
+      inCall = false;
+    });
     sub = FirebaseFirestore.instance
         .collection('chats')
         .where('members', arrayContains: widget.name)
@@ -227,6 +239,7 @@ class _HomeState extends State<Home> {
   @override
   void dispose() {
     sub?.cancel();
+    calls?.cancel();
     super.dispose();
   }
 
@@ -333,6 +346,12 @@ class _ChatPageState extends State<ChatPage> {
     player.stop();
     super.dispose();
   }
+
+  void call(bool video) => Navigator.push(context, MaterialPageRoute(
+      builder: (_) => CallPage(widget.other,
+          video: video,
+          me: widget.me,
+          doc: FirebaseFirestore.instance.doc('calls/${widget.other}'))));
 
   Future<void> record() async {
     if (secret == null) return;
@@ -526,7 +545,10 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('@${widget.other}')),
+        appBar: AppBar(title: Text('@${widget.other}'), actions: [
+          IconButton(onPressed: () => call(false), icon: const Icon(Icons.call)),
+          IconButton(onPressed: () => call(true), icon: const Icon(Icons.videocam)),
+        ]),
         body: SafeArea(
           child: Column(children: [
             Expanded(
