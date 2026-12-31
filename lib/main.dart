@@ -30,7 +30,7 @@ Future<void> main() async {
   await Firebase.initializeApp(options: options);
   runApp(const MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'ShadowChat', home: Gate()));
+      title: 'ShadowChat', home: UpdateCheck(Gate())));
 }
 
 class Gate extends StatelessWidget {
