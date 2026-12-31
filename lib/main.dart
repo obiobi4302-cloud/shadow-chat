@@ -10,7 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:record/record.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:audioplayers/audioplayers.dart';
-import 'call.dart';
+import 'photo.dart';
 
 const voiceTag = '\u0001voice:';
 final player = AudioPlayer();
@@ -508,7 +508,7 @@ class _ChatPageState extends State<ChatPage> {
                 padding: const EdgeInsets.all(10),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   v.startsWith(photoTag) && !deleted
-                      ? Image.memory(base64Decode(v.substring(photoTag.length)),
+                      ? PhotoBubble(base64Decode(v.substring(photoTag.length)),
                           width: 220, gaplessPlayback: true)
                       : v.startsWith(voiceTag) && !deleted
                           ? TextButton.icon(
