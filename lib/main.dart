@@ -7,6 +7,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:record/record.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:audioplayers/audioplayers.dart';
+
+const voiceTag = '\u0001voice:';
+final player = AudioPlayer();
 
 const photoTag = '\u0001img:';
 
@@ -89,6 +95,17 @@ class _LoginState extends State<Login> {
     }
   }
 
+  Future<void> forgot() async {
+    final address = email.text.trim();
+    if (address.isEmpty) return say(context, 'Type your email first');
+    try {
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: address);
+      if (mounted) say(context, 'Check your email (and spam) for the reset link');
+    } on FirebaseAuthException catch (e) {
+      if (mounted) say(context, e.message ?? 'Could not send the email');
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('ShadowChat')),
@@ -104,6 +121,7 @@ class _LoginState extends State<Login> {
           const SizedBox(height: 24),
           FilledButton(onPressed: () => go(false), child: const Text('Login')),
           TextButton(onPressed: () => go(true), child: const Text('Create account')),
+          TextButton(onPressed: forgot, child: const Text('Forgot password?')),
         ]),
       );
 }
@@ -298,10 +316,46 @@ class _ChatPageState extends State<ChatPage> {
       .where('members', arrayContains: widget.me)
       .snapshots();
 
+  final recorder = AudioRecorder();
+  bool recording = false;
+  Timer? limit;
+
   @override
   void initState() {
     super.initState();
     prepare();
+  }
+
+  @override
+  void dispose() {
+    limit?.cancel();
+    recorder.dispose();
+    player.stop();
+    super.dispose();
+  }
+
+  Future<void> record() async {
+    if (secret == null) return;
+    try {
+      if (recording) {
+        limit?.cancel();
+        setState(() => recording = false);
+        final path = await recorder.stop();
+        if (path == null) return;
+        final bytes = await XFile(path).readAsBytes();
+        await send(voiceTag + base64Encode(bytes));
+      } else {
+        if (!await recorder.hasPermission()) return;
+        final dir = await getTemporaryDirectory();
+        await recorder.start(
+            const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 32000),
+            path: '${dir.path}/voice.m4a');
+        setState(() => recording = true);
+        limit = Timer(const Duration(seconds: 60), record);
+      }
+    } catch (e) {
+      if (mounted) say(context, 'Voice message failed: $e');
+    }
   }
 
   Future<void> prepare() async {
@@ -383,7 +437,7 @@ class _ChatPageState extends State<ChatPage> {
             });
         return SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (mine && !deleted && !text.startsWith(photoTag))
+            if (mine && !deleted && !text.startsWith(photoTag) && !text.startsWith(voiceTag))
               item('Edit', () {
                 setState(() => editing = ref);
                 input.text = text;
@@ -437,7 +491,14 @@ class _ChatPageState extends State<ChatPage> {
                   v.startsWith(photoTag) && !deleted
                       ? Image.memory(base64Decode(v.substring(photoTag.length)),
                           width: 220, gaplessPlayback: true)
-                      : Text(v),
+                      : v.startsWith(voiceTag) && !deleted
+                          ? TextButton.icon(
+                              icon: const Icon(Icons.play_arrow),
+                              label: const Text('Voice message'),
+                              onPressed: () => player.play(BytesSource(
+                                  base64Decode(v.substring(voiceTag.length)),
+                                  mimeType: 'audio/mp4')))
+                          : Text(v),
                   if (m['edited'] == true && !deleted)
                     const Text('edited', style: TextStyle(fontSize: 11)),
                   tick ?? const SizedBox.shrink(),
@@ -516,6 +577,10 @@ class _ChatPageState extends State<ChatPage> {
                     child: TextField(
                         controller: input,
                         decoration: const InputDecoration(hintText: 'Type a message'))),
+                IconButton(
+                    onPressed: record,
+                    icon: Icon(recording ? Icons.stop_circle : Icons.mic,
+                        color: recording ? Colors.red : null)),
                 IconButton(onPressed: () => send(), icon: const Icon(Icons.send)),
               ]),
             ),
