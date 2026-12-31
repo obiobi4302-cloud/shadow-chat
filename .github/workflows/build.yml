@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -10,11 +12,19 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: {channel: stable}
       - run: flutter create . --platforms android --org com.shadowchat --project-name shadow_chat
-      - run: flutter pub add firebase_core firebase_auth cloud_firestore cryptography flutter_secure_storage image_picker record path_provider audioplayers flutter_webrtc gal
-      - run: sed -i 's/<application/<uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"\/><application android:requestLegacyExternalStorage="true"/' android/app/src/main/AndroidManifest.xml
+      - run: flutter pub add firebase_core firebase_auth cloud_firestore cryptography flutter_secure_storage image_picker record path_provider audioplayers flutter_webrtc gal url_launcher
+      - run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/><uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"\/><application android:requestLegacyExternalStorage="true"/' android/app/src/main/AndroidManifest.xml
       - run: sed -i 's/android:label="[^"]*"/android:label="ShadowChat"/' android/app/src/main/AndroidManifest.xml
-      - run: flutter build apk --debug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: shadow-chat-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+        run: |
+          test -n "$KEYSTORE"
+          mkdir -p ~/.android
+          echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+      - run: flutter build apk --debug --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+      - run: cp build/app/outputs/flutter-apk/app-debug.apk ShadowChat.apk
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create b${{ github.run_number }} ShadowChat.apk --title "ShadowChat ${{ github.run_number }}" --notes "New version" --latest
