@@ -176,3 +176,31 @@ class _ContactTileState extends State<ContactTile> {
         },
       );
 }
+
+class SettingsButton extends StatelessWidget {
+  const SettingsButton(this.me, {super.key});
+  final String me;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        icon: const Icon(Icons.settings),
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => Scaffold(
+              appBar: AppBar(title: const Text('Settings')),
+              body: Center(
+                child: Column(children: [
+                  const SizedBox(height: 40),
+                  Transform.scale(scale: 2.5, child: MyAvatar(me)),
+                  const SizedBox(height: 50),
+                  Text('@$me', style: const TextStyle(fontSize: 22)),
+                  const SizedBox(height: 8),
+                  const Text('Tap the photo to change it'),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}
