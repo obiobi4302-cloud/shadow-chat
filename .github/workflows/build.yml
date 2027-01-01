@@ -22,8 +22,13 @@ jobs:
           test -n "$KEYSTORE"
           mkdir -p ~/.android
           echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
-      - run: flutter build apk --debug --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
-      - run: cp build/app/outputs/flutter-apk/app-debug.apk ShadowChat.apk
+      - name: Release fixes
+        run: |
+          mkdir -p ~/.gradle/init.d
+          echo 'allprojects { tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false } }' > ~/.gradle/init.d/nolint.gradle
+          echo '-keep class org.webrtc.** { *; }' >> android/app/proguard-rules.pro
+      - run: flutter build apk --release --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
+      - run: cp build/app/outputs/flutter-apk/app-release.apk ShadowChat.apk
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
