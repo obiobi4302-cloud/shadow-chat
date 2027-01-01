@@ -12,8 +12,8 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: {channel: stable}
       - run: flutter create . --platforms android --org com.shadowchat --project-name shadow_chat
-      - run: flutter pub add firebase_core firebase_auth cloud_firestore cryptography flutter_secure_storage image_picker record path_provider audioplayers flutter_webrtc gal url_launcher firebase_messaging
-      - run: sed -i 's/<application/<uses-permission android:name="android.permission.POST_NOTIFICATIONS"\/><uses-permission android:name="android.permission.INTERNET"\/><uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"\/><application android:requestLegacyExternalStorage="true"/' android/app/src/main/AndroidManifest.xml
+      - run: flutter pub add firebase_core firebase_auth cloud_firestore cryptography flutter_secure_storage image_picker record path_provider audioplayers flutter_webrtc gal url_launcher firebase_messaging flutter_callkit_incoming
+      - run: sed -i 's/<application/<uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"\/><uses-permission android:name="android.permission.POST_NOTIFICATIONS"\/><uses-permission android:name="android.permission.INTERNET"\/><uses-permission android:name="android.permission.RECORD_AUDIO"\/><uses-permission android:name="android.permission.CAMERA"\/><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"\/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29"\/><application android:requestLegacyExternalStorage="true"/' android/app/src/main/AndroidManifest.xml
       - run: sed -i 's/android:label="[^"]*"/android:label="ShadowChat"/' android/app/src/main/AndroidManifest.xml
       - name: Signing key
         env:
@@ -27,6 +27,7 @@ jobs:
           mkdir -p ~/.gradle/init.d
           echo 'allprojects { tasks.matching { it.name.startsWith("lintVital") }.configureEach { enabled = false } }' > ~/.gradle/init.d/nolint.gradle
           echo '-keep class org.webrtc.** { *; }' >> android/app/proguard-rules.pro
+          echo '-keep class com.hiennv.flutter_callkit_incoming.** { *; }' >> android/app/proguard-rules.pro
       - run: flutter build apk --release --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }} --dart-define=BUILD=${{ github.run_number }}
       - run: cp build/app/outputs/flutter-apk/app-release.apk ShadowChat.apk
       - name: Release
