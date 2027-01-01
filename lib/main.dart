@@ -13,6 +13,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'call.dart';
 import 'photo.dart';
 import 'update.dart';
+import 'push.dart';
 
 const voiceTag = '\u0001voice:';
 final player = AudioPlayer();
@@ -204,6 +205,7 @@ class _HomeState extends State<Home> {
   void initState() {
     super.initState();
     publishKey();
+    setupPush(widget.name);
     final callDoc = FirebaseFirestore.instance.doc('calls/${widget.name}');
     calls = callDoc.snapshots(includeMetadataChanges: true).listen((s) async {
       final data = s.data();
@@ -281,7 +283,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text('@${widget.name}'), actions: [
           IconButton(
-              onPressed: FirebaseAuth.instance.signOut,
+              onPressed: () => logout(widget.name),
               icon: const Icon(Icons.logout)),
         ]),
         body: Column(children: [
