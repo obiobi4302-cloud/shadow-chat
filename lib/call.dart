@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'push.dart';
 
 class CallPage extends StatefulWidget {
   const CallPage(this.other, {super.key, required this.video, required this.doc, this.offer, this.me});
@@ -99,6 +100,7 @@ class _CallPageState extends State<CallPage> {
       } else {
         await widget.doc.set({'from': widget.me, 'video': widget.video, 'offer': sdp});
         created = true;
+        sendPush(widget.other, 'call');
         if (closed) {
           await widget.doc.delete();
           return;
