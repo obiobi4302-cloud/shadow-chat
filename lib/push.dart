@@ -2,12 +2,43 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter_callkit_incoming/entities/entities.dart';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
+import 'main.dart' show options;
 
 const pushServer = 'https://shadowchat-push.obiobi4302.workers.dev';
 
+@pragma('vm:entry-point')
+Future<void> onBackgroundPush(RemoteMessage message) async {
+  await Firebase.initializeApp(options: options);
+  final data = message.data;
+  final from = data['from'], to = data['to'];
+  if (from == null || to == null) return;
+  if (data['type'] == 'call') {
+    await FlutterCallkitIncoming.showCallkitIncoming(CallKitParams(
+      id: '6f1c2a34-9b7d-4e21-a5c8-1d2e3f4a5b6c',
+      nameCaller: '@$from',
+      appName: 'ShadowChat',
+      handle: 'ShadowChat call',
+      type: 0,
+      duration: 30000,
+    ));
+    return;
+  }
+  // The message reached this phone: mark it as delivered (2 ticks)
+  if (await FirebaseAuth.instance.authStateChanges().first == null) return;
+  final members = [from as String, to as String]..sort();
+  await FirebaseFirestore.instance.doc('chats/${members.join('.')}').set({
+    'members': members,
+    'delivered': {to: FieldValue.serverTimestamp()},
+  }, SetOptions(merge: true));
+}
+
 Future<void> setupPush(String name) async {
   try {
+    FirebaseMessaging.onBackgroundMessage(onBackgroundPush);
     final messaging = FirebaseMessaging.instance;
     await messaging.requestPermission();
     Future<void> save(String token) =>
@@ -20,6 +51,10 @@ Future<void> setupPush(String name) async {
     messaging.onTokenRefresh.listen((t) {
       if (FirebaseAuth.instance.currentUser != null) save(t).catchError((_) {});
     });
+    await FlutterCallkitIncoming.endAllCalls();
+    if (await FlutterCallkitIncoming.canUseFullScreenIntent() == false) {
+      await FlutterCallkitIncoming.requestFullIntentPermission();
+    }
   } catch (_) {
     // No internet: it is saved the next time the app opens
   }
