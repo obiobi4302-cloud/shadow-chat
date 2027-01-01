@@ -443,6 +443,7 @@ class _ChatPageState extends State<ChatPage> {
       batch.set(chat.collection('messages').doc(),
           {'from': widget.me, 'data': data, 'at': FieldValue.serverTimestamp()});
       await batch.commit();
+      sendPush(widget.other, 'message');
     } catch (e) {
       if (mounted) say(context, 'Message not sent: $e');
     }
