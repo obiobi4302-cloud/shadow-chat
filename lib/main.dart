@@ -283,10 +283,10 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text('@${widget.name}'), actions: [
-          IconButton(
-            SettingsButton(widget.name),
-              onPressed: () => logout(widget.name),
-              icon: const Icon(Icons.logout)),
+          SettingsButton(widget.name),
+IconButton(
+    onPressed: () => logout(widget.name),
+    icon: const Icon(Icons.logout)),
         ]),
         body: Column(children: [
           Padding(
