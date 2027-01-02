@@ -14,6 +14,7 @@ import 'call.dart';
 import 'photo.dart';
 import 'update.dart';
 import 'push.dart';
+import 'profile.dart';
 
 const voiceTag = '\u0001voice:';
 final player = AudioPlayer();
@@ -283,6 +284,7 @@ class _HomeState extends State<Home> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text('@${widget.name}'), actions: [
           IconButton(
+            SettingsButton(widget.name),
               onPressed: () => logout(widget.name),
               icon: const Icon(Icons.logout)),
         ]),
@@ -297,10 +299,7 @@ class _HomeState extends State<Home> {
           Expanded(
             child: ListView(children: [
               for (final m in people)
-                ListTile(
-                    leading: const Icon(Icons.lock),
-                    title: Text('@$m'),
-                    onTap: () => open(m)),
+                ContactTile(widget.name, m, () => open(m)),
             ]),
           ),
         ]),
@@ -550,7 +549,7 @@ class _ChatPageState extends State<ChatPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('@${widget.other}'), actions: [
+        appBar: AppBar(title: ContactName(widget.other), actions: [
           IconButton(onPressed: () => call(false), icon: const Icon(Icons.call)),
           IconButton(onPressed: () => call(true), icon: const Icon(Icons.videocam)),
         ]),
