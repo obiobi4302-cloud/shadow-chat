@@ -24,6 +24,10 @@ Future<void> onBackgroundPush(RemoteMessage message) async {
       handle: 'ShadowChat call',
       type: 0,
       duration: 30000,
+      android: const AndroidParams(
+  isCustomNotification: true,
+  ringtonePath: 'system_ringtone_default',
+),
     ));
     return;
   }
